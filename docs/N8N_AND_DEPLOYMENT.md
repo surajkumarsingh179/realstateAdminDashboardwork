@@ -65,6 +65,7 @@ All webhooks are dispatched server-side from `src/lib/notifications/n8n.ts` with
 1. **Provision PostgreSQL** on **Neon** or **Supabase** and copy the pooled/direct connection string into `DATABASE_URL`.
 2. **Push repository to GitHub**.
 3. **Import project into Vercel**:
-   - Set **Build Command** to: `npx prisma generate && npx prisma migrate deploy && npm run build`
-   - Configure all environment variables from `.env.example` in Vercel Project Settings (Production & Preview).
+   - `vercel.json` runs `npx prisma generate && npm run build` automatically (avoiding PgBouncer `-pooler` advisory lock timeouts during builds).
+   - Whenever you add new Prisma migrations, run `npx prisma migrate deploy` using Neon's direct (non-pooler) connection string.
+   - Configure all environment variables from `.env.example` in Vercel Project Settings (Production & Preview). Delete `AUTH_URL` or set it to your `https://<your-project>.vercel.app` URL.
 4. **Post-deploy**: Run `npx prisma db seed` once against the production `DATABASE_URL` (with a strong `SEED_DEFAULT_PASSWORD`) to bootstrap the initial Super Admin user, then rotate the password in Settings.
