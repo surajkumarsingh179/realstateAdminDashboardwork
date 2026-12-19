@@ -1,0 +1,272 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  OPERATIONS_MANAGER
+  BROKER
+}
+
+enum PropertyType {
+  APARTMENT
+  VILLA
+  PLOT
+  COMMERCIAL
+  PENTHOUSE
+  TOWNHOUSE
+}
+
+enum ListingType {
+  SALE
+  RENT
+}
+
+enum PropertyStatus {
+  AVAILABLE
+  RESERVED
+  SOLD
+  RENTED
+  OFF_MARKET
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  HOT
+  WARM
+  COLD
+  CONVERTED
+  LOST
+}
+
+enum LeadPriority {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum FollowUpType {
+  CALL
+  MEETING
+  EMAIL
+  WHATSAPP
+  REMINDER
+}
+
+enum FollowUpStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+  MISSED
+}
+
+enum SiteVisitStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         UserRole @default(BROKER)
+  phone        String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  broker          Broker?
+  leadAssignments LeadAssignment[] @relation("AssignedByUser")
+  activityLogs    ActivityLog[]
+
+  @@index([role, isActive])
+}
+
+model Broker {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  phone          String
+  specialization String
+  experience     Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  leads           Lead[]
+  followUps       FollowUp[]
+  siteVisits      SiteVisit[]
+  leadAssignments LeadAssignment[]
+  transactions    Transaction[]
+}
+
+model Lead {
+  id               String       @id @default(cuid())
+  name             String
+  email            String?
+  phone            String
+  city             String
+  budget           Decimal      @db.Decimal(14, 2)
+  propertyType     PropertyType @default(APARTMENT)
+  status           LeadStatus   @default(NEW)
+  priority         LeadPriority @default(MEDIUM)
+  source           String?
+  assignedBrokerId String?
+  followUpDate     DateTime?
+  notes            String?      @db.Text
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  assignedBroker Broker?          @relation(fields: [assignedBrokerId], references: [id], onDelete: SetNull)
+  followUps      FollowUp[]
+  siteVisits     SiteVisit[]
+  assignments    LeadAssignment[]
+  transactions   Transaction[]
+
+  @@index([status])
+  @@index([priority])
+  @@index([assignedBrokerId])
+  @@index([city])
+  @@index([createdAt])
+}
+
+model Property {
+  id           String         @id @default(cuid())
+  title        String
+  description  String         @db.Text
+  propertyType PropertyType
+  listingType  ListingType    @default(SALE)
+  price        Decimal        @db.Decimal(14, 2)
+  city         String
+  address      String
+  bedrooms     Int            @default(0)
+  bathrooms    Int            @default(0)
+  area         Decimal        @db.Decimal(10, 2)
+  images       String[]
+  status       PropertyStatus @default(AVAILABLE)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  siteVisits   SiteVisit[]
+  transactions Transaction[]
+
+  @@index([propertyType, listingType, status])
+  @@index([city])
+  @@index([price])
+}
+
+model FollowUp {
+  id          String         @id @default(cuid())
+  leadId      String
+  brokerId    String
+  scheduledAt DateTime
+  type        FollowUpType   @default(CALL)
+  notes       String?        @db.Text
+  status      FollowUpStatus @default(PENDING)
+  completedAt DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  lead   Lead   @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  broker Broker @relation(fields: [brokerId], references: [id], onDelete: Cascade)
+
+  @@index([brokerId, scheduledAt, status])
+  @@index([leadId])
+}
+
+model SiteVisit {
+  id         String          @id @default(cuid())
+  leadId     String
+  propertyId String
+  brokerId   String
+  visitDate  DateTime
+  status     SiteVisitStatus @default(SCHEDULED)
+  notes      String?         @db.Text
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  lead     Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  broker   Broker   @relation(fields: [brokerId], references: [id], onDelete: Cascade)
+
+  @@index([brokerId, visitDate, status])
+  @@index([leadId])
+  @@index([propertyId])
+}
+
+model LeadAssignment {
+  id         String   @id @default(cuid())
+  leadId     String
+  brokerId   String
+  assignedBy String?
+  assignedAt DateTime @default(now())
+
+  lead           Lead   @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  broker         Broker @relation(fields: [brokerId], references: [id], onDelete: Cascade)
+  assignedByUser User?  @relation("AssignedByUser", fields: [assignedBy], references: [id], onDelete: SetNull)
+
+  @@index([leadId])
+  @@index([brokerId])
+}
+
+model Transaction {
+  id              String            @id @default(cuid())
+  leadId          String
+  propertyId      String
+  brokerId        String
+  amount          Decimal           @db.Decimal(14, 2)
+  commission      Decimal           @db.Decimal(14, 2)
+  status          TransactionStatus @default(PENDING)
+  transactionDate DateTime          @default(now())
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  lead     Lead     @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  property Property @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  broker   Broker   @relation(fields: [brokerId], references: [id], onDelete: Restrict)
+
+  @@index([brokerId, status, transactionDate])
+  @@index([leadId])
+  @@index([propertyId])
+}
+
+model ActivityLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String
+  entityType String
+  entityId   String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([userId, createdAt])
+}
+
+model FirmSettings {
+  id         String   @id @default(cuid())
+  firmName   String
+  email      String
+  phone      String
+  address    String
+  city       String
+  reraNumber String
+  website    String?
+  updatedAt  DateTime @updatedAt
+}
